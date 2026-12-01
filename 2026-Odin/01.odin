@@ -5,13 +5,19 @@ import "core:fmt"
 import "core:os"
 import "core:strconv"
 import "core:strings"
+import "core:time"
 
 
 main :: proc() {
-	p1 := solve(true) or_else 0
-	fmt.printfln("d1p1 = %d", p1)
-	p2 := solve(false) or_else 0
-	fmt.printfln("d1p2 = %d", p2)
+	N := 10000
+	start := time.tick_now()
+	for i := 0; i < N; i += 1 {
+		p1 := solve(true) or_else 0
+		// fmt.printfln("d1p1 = %d", p1)
+		p2 := solve(false) or_else 0
+		// fmt.printfln("d1p2 = %d", p2)
+	}
+	fmt.println("passed:", time.tick_since(start) / time.Duration(N))
 }
 
 solve :: proc(p1: bool) -> (sol: u64, err: os.Error) {
@@ -19,9 +25,9 @@ solve :: proc(p1: bool) -> (sol: u64, err: os.Error) {
 		val:   u64,
 		count: u16,
 	}
-	t1, t2, t3 := ID{}, ID{}, ID{}
+	t := [3]ID{}
 	if !p1 {
-		t1.count, t2.count, t3.count = max(u16), max(u16), max(u16)
+		t[0].count, t[1].count, t[2].count = max(u16), max(u16), max(u16)
 	}
 
 	f := os.open("days/01.txt") or_return
@@ -41,17 +47,17 @@ solve :: proc(p1: bool) -> (sol: u64, err: os.Error) {
 
 	better := p1 ? proc(a, b: u16) -> bool {return a > b} : proc(a, b: u16) -> bool {return a < b}
 	for val, count in counts {
-		if better(count, t1.count) {
-			t3 = t2
-			t2 = t1
-			t1 = ID{val, count}
-		} else if better(count, t2.count) {
-			t3 = t2
-			t2 = ID{val, count}
-		} else if better(count, t3.count) {
-			t3 = ID{val, count}
+		if better(count, t[0].count) {
+			t[2] = t[1]
+			t[1] = t[0]
+			t[0] = ID{val, count}
+		} else if better(count, t[1].count) {
+			t[2] = t[1]
+			t[1] = ID{val, count}
+		} else if better(count, t[2].count) {
+			t[2] = ID{val, count}
 		}
 	}
 
-	return t1.val * t2.val * t3.val, nil
+	return t[0].val * t[1].val * t[2].val, nil
 }
