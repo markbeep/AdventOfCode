@@ -1,5 +1,6 @@
 package main
 
+import "core:bufio"
 import "core:fmt"
 import "core:os"
 import "core:strconv"
@@ -14,30 +15,27 @@ main :: proc() {
 }
 
 solve :: proc(p1: bool) -> (sol: u64, err: os.Error) {
-	data := os.read_entire_file_from_path("days/01.txt", context.allocator) or_return
-	counts := make(map[u64]u16)
-
 	ID :: struct {
 		val:   u64,
 		count: u16,
 	}
 	t1, t2, t3 := ID{}, ID{}, ID{}
 	if !p1 {
-		t1.count = max(u16)
-		t2.count = max(u16)
-		t3.count = max(u16)
+		t1.count, t2.count, t3.count = max(u16), max(u16), max(u16)
 	}
 
-	it := string(data)
-	for line in strings.split_lines_iterator(&it) {
+	f := os.open("days/01.txt") or_return
+	sc: bufio.Scanner
+	bufio.scanner_init(&sc, os.to_stream(f))
+	counts := make(map[u64]u16)
+
+	for bufio.scan(&sc) {
+		line := bufio.scanner_text(&sc)
 		trimmed := strings.trim_space(line)
 		if len(trimmed) == 0 {
 			continue
 		}
-		val, ok := strconv.parse_u64(trimmed)
-		if !ok {
-			continue
-		}
+		val := strconv.parse_u64(trimmed) or_continue
 		counts[val] += 1
 	}
 
@@ -54,7 +52,6 @@ solve :: proc(p1: bool) -> (sol: u64, err: os.Error) {
 			t3 = ID{val, count}
 		}
 	}
-
 
 	return t1.val * t2.val * t3.val, nil
 }
