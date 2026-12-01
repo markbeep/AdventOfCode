@@ -5,6 +5,7 @@ import "core:fmt"
 import "core:os"
 import "core:strconv"
 import "core:strings"
+import "core:testing"
 import "core:time"
 
 
@@ -33,7 +34,9 @@ solve :: proc(p1: bool) -> (sol: u64, err: os.Error) {
 	f := os.open("days/01.txt") or_return
 	sc: bufio.Scanner
 	bufio.scanner_init(&sc, os.to_stream(f))
+	defer bufio.scanner_destroy(&sc)
 	counts := make(map[u64]u16)
+	defer delete(counts)
 
 	for bufio.scan(&sc) {
 		line := bufio.scanner_text(&sc)
@@ -60,4 +63,10 @@ solve :: proc(p1: bool) -> (sol: u64, err: os.Error) {
 	}
 
 	return t[0].val * t[1].val * t[2].val, nil
+}
+
+@(test)
+test_correctness :: proc(t: ^testing.T) {
+	testing.expect(t, (solve(true) or_else 0) == 145344468, "p1 expected 145344468")
+	testing.expect(t, (solve(false) or_else 0) == 11290448, "p2 expected 11290448")
 }
