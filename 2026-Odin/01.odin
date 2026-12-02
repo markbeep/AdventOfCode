@@ -66,7 +66,7 @@ solve :: proc(p1: bool) -> (sol: u64, err: os.Error) {
 }
 
 @(test)
-test_correctness :: proc(t: ^testing.T) {
+test_day1 :: proc(t: ^testing.T) {
 	testing.expect(t, (solve(true) or_else 0) == 145344468, "p1 expected 145344468")
 	testing.expect(t, (solve(false) or_else 0) == 11290448, "p2 expected 11290448")
 }
