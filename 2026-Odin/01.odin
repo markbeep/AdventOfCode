@@ -6,36 +6,37 @@ import "core:os"
 import "core:strconv"
 import "core:strings"
 import "core:testing"
-import "core:time"
 
 
 main :: proc() {
-	N := 10000
-	start := time.tick_now()
-	for i := 0; i < N; i += 1 {
-		p1 := solve(true) or_else 0
-		// fmt.printfln("d1p1 = %d", p1)
-		p2 := solve(false) or_else 0
-		// fmt.printfln("d1p2 = %d", p2)
+	path := len(os.args) > 1 ? os.args[1] : "days/01.txt"
+	p1, p2, err := solved1(path)
+	if err != nil {
+		fmt.printfln("failed to solve: %v", err)
 	}
-	fmt.println("passed:", time.tick_since(start) / time.Duration(N))
+	fmt.printfln("p1: %d\np2: %d", p1, p2)
 }
 
-solve :: proc(p1: bool) -> (sol: u64, err: os.Error) {
+solved1 :: proc(path: string) -> (sol1: int, sol2: int, err: os.Error) {
 	ID :: struct {
-		val:   u64,
-		count: u16,
-	}
-	t := [3]ID{}
-	if !p1 {
-		t[0].count, t[1].count, t[2].count = max(u16), max(u16), max(u16)
+		val:   int,
+		count: int,
 	}
 
-	f := os.open("days/01.txt") or_return
+	o0, o1, o2 := ID{}, ID{}, ID{}
+	t0, t1, t2 := ID {
+			count = max(int),
+		}, ID {
+			count = max(int),
+		}, ID {
+			count = max(int),
+		}
+
+	f := os.open(path) or_return
 	sc: bufio.Scanner
 	bufio.scanner_init(&sc, os.to_stream(f))
 	defer bufio.scanner_destroy(&sc)
-	counts := make(map[u64]u16)
+	counts := make(map[int]int)
 	defer delete(counts)
 
 	for bufio.scan(&sc) {
@@ -44,29 +45,46 @@ solve :: proc(p1: bool) -> (sol: u64, err: os.Error) {
 		if len(trimmed) == 0 {
 			continue
 		}
-		val := strconv.parse_u64(trimmed) or_continue
+		val := strconv.parse_int(trimmed) or_continue
 		counts[val] += 1
 	}
 
-	better := p1 ? proc(a, b: u16) -> bool {return a > b} : proc(a, b: u16) -> bool {return a < b}
 	for val, count in counts {
-		if better(count, t[0].count) {
-			t[2] = t[1]
-			t[1] = t[0]
-			t[0] = ID{val, count}
-		} else if better(count, t[1].count) {
-			t[2] = t[1]
-			t[1] = ID{val, count}
-		} else if better(count, t[2].count) {
-			t[2] = ID{val, count}
+		// p1
+		if count > o0.count {
+			o2 = o1
+			o1 = o0
+			o0 = ID{val, count}
+		} else if count > o1.count {
+			o2 = o1
+			o1 = ID{val, count}
+		} else if count > o2.count {
+			o2 = ID{val, count}
+		}
+		// p2
+		if count < t0.count {
+			t2 = t1
+			t1 = t0
+			t0 = ID{val, count}
+		} else if count < t1.count {
+			t2 = t1
+			t1 = ID{val, count}
+		} else if count < t2.count {
+			t2 = ID{val, count}
 		}
 	}
 
-	return t[0].val * t[1].val * t[2].val, nil
+	p1 := o0.val * o1.val * o2.val
+	p2 := t0.val * t1.val * t2.val
+	return p1, p2, nil
 }
 
 @(test)
 test_day1 :: proc(t: ^testing.T) {
-	testing.expect(t, (solve(true) or_else 0) == 145344468, "p1 expected 145344468")
-	testing.expect(t, (solve(false) or_else 0) == 11290448, "p2 expected 11290448")
+	p1, p2, err := solved1("days/01.txt")
+	if !testing.expect_value(t, err, nil) {
+		return
+	}
+	testing.expect_value(t, p1, 145344468)
+	testing.expect_value(t, p2, 11290448)
 }

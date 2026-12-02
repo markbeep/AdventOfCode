@@ -6,7 +6,9 @@ import "core:strings"
 import "core:testing"
 
 main :: proc() {
-	data, err := os.read_entire_file("days/02.txt", context.allocator)
+	path := len(os.args) > 1 ? os.args[1] : "days/02.txt"
+
+	data, err := os.read_entire_file(path, context.allocator)
 	if err != nil {
 		fmt.printf("failed to read file: %v", err)
 		return
@@ -14,8 +16,8 @@ main :: proc() {
 	defer delete(data)
 	it := strings.trim_space(string(data))
 
-	fmt.println("p1", solve1(it))
-	fmt.println("p2", solve2(it))
+	fmt.println("p1:", solved2p1(it))
+	fmt.println("p2:", solved2p2(it))
 }
 
 next_step :: proc(current: int, token: rune) -> int {
@@ -38,20 +40,20 @@ next_step :: proc(current: int, token: rune) -> int {
 	return pos == 0 ? 6 : pos
 }
 
-solve1 :: proc(input: string) -> (distance: int) {
+solved2p1 :: proc(input: string) -> (distance: int) {
 	for c in input {
 		distance += next_step(distance, c)
 	}
 	return
 }
 
-solve2 :: proc(input: string) -> (distance: int) {
-	count := make(map[rune]int)
-	defer delete(count)
+solved2p2 :: proc(input: string) -> (distance: int) {
+	count := [256]int{}
 	for c in input {count[c] += 1}
 
 	for c in "rvbgyo" {
-		distance += ((count[c] or_continue) - 1) * 6
+		if count[c] == 0 {continue}
+		distance += (count[c] - 1) * 6
 		distance += next_step(distance, c)
 	}
 	return
@@ -67,15 +69,15 @@ test_day2 :: proc(t: ^testing.T) {
 	it := strings.trim_space(string(data))
 
 	// p1
-	testing.expect_value(t, solve1(it), 3582)
-	testing.expect_value(t, solve1("obbvb"), 16)
-	testing.expect_value(t, solve1("roygbv"), 11)
-	testing.expect_value(t, solve1("vbgyor"), 30)
-	testing.expect_value(t, solve1("vvvvvv"), 35)
+	testing.expect_value(t, solved2p1(it), 3582)
+	testing.expect_value(t, solved2p1("obbvb"), 16)
+	testing.expect_value(t, solved2p1("roygbv"), 11)
+	testing.expect_value(t, solved2p1("vbgyor"), 30)
+	testing.expect_value(t, solved2p1("vvvvvv"), 35)
 	// p2
-	testing.expect_value(t, solve2(it), 5695)
-	testing.expect_value(t, solve2("rybryb"), 32)
-	testing.expect_value(t, solve2("vrvbvg"), 33)
-	testing.expect_value(t, solve2("groovyyoyo"), 55)
-	testing.expect_value(t, solve2("roygbvroygbvroygbv"), 103)
+	testing.expect_value(t, solved2p2(it), 5695)
+	testing.expect_value(t, solved2p2("rybryb"), 32)
+	testing.expect_value(t, solved2p2("vrvbvg"), 33)
+	testing.expect_value(t, solved2p2("groovyyoyo"), 55)
+	testing.expect_value(t, solved2p2("roygbvroygbvroygbv"), 103)
 }
