@@ -8,10 +8,10 @@ import "core:testing"
 main :: proc() {
 	data, err := os.read_entire_file("days/02.txt", context.allocator)
 	if err != nil {
-		fmt.printf("failed to read file: %s", err)
+		fmt.printf("failed to read file: %v", err)
 		return
 	}
-	defer delete(data, context.allocator)
+	defer delete(data)
 	it := strings.trim_space(string(data))
 
 	fmt.println("p1", solve1(it))
@@ -34,19 +34,15 @@ next_step :: proc(current: int, token: rune) -> int {
 	case 'v':
 		next = 5
 	}
-	pos := current % 6
-	if next <= pos {
-		return 6 + next - pos
-	} else {
-		return next - pos
-	}
+	pos := (next - current) %% 6
+	return pos == 0 ? 6 : pos
 }
 
 solve1 :: proc(input: string) -> (distance: int) {
 	for c in input {
 		distance += next_step(distance, c)
 	}
-	return distance
+	return
 }
 
 solve2 :: proc(input: string) -> (distance: int) {
@@ -58,21 +54,28 @@ solve2 :: proc(input: string) -> (distance: int) {
 		distance += ((count[c] or_continue) - 1) * 6
 		distance += next_step(distance, c)
 	}
-	return distance
+	return
 }
 
 @(test)
 test_day2 :: proc(t: ^testing.T) {
 	data, err := os.read_entire_file("days/02.txt", context.allocator)
-	testing.expect(t, err == nil, "expected no error reading 02.txt")
+	if !testing.expect_value(t, err, nil) {
+		return
+	}
 	defer delete(data, context.allocator)
 	it := strings.trim_space(string(data))
 
-	testing.expect(t, solve1(it) == 3582, "p1 expected 3582")
-
-	testing.expect(t, solve2(it) == 5695, "p2 expected 5695")
-	testing.expect(t, solve2("rybryb") == 32, "p2: rybryb expected 32")
-	testing.expect(t, solve2("vrvbvg") == 33, "p2: vrvbvg expected 33")
-	testing.expect(t, solve2("groovyyoyo") == 55, "p2: groovyyoyo expected 55")
-	testing.expect(t, solve2("roygbvroygbvroygbv") == 103, "p2: roygbvroygbvroygbv expected 103")
+	// p1
+	testing.expect_value(t, solve1(it), 3582)
+	testing.expect_value(t, solve1("obbvb"), 16)
+	testing.expect_value(t, solve1("roygbv"), 11)
+	testing.expect_value(t, solve1("vbgyor"), 30)
+	testing.expect_value(t, solve1("vvvvvv"), 35)
+	// p2
+	testing.expect_value(t, solve2(it), 5695)
+	testing.expect_value(t, solve2("rybryb"), 32)
+	testing.expect_value(t, solve2("vrvbvg"), 33)
+	testing.expect_value(t, solve2("groovyyoyo"), 55)
+	testing.expect_value(t, solve2("roygbvroygbvroygbv"), 103)
 }
