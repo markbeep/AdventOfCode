@@ -4,15 +4,10 @@ import "core:fmt"
 import "core:os"
 import "core:strings"
 
+// odinfmt: disable
 @(rodata)
-IDX := [256]int {
-	'r' = 0,
-	'o' = 1,
-	'y' = 2,
-	'g' = 3,
-	'b' = 4,
-	'v' = 5,
-}
+IDX := [256]int{'r' = 0, 'o' = 1, 'y' = 2, 'g' = 3, 'b' = 4, 'v' = 5}
+// odinfmt: enable
 
 main :: proc() {
 	path := len(os.args) > 1 ? os.args[1] : "days/02.txt"

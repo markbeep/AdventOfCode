@@ -5,7 +5,7 @@ Add day inputs under `days/{DD}.txt` (i.e. `days/02.txt`)
 ```sh
 odin run -file 02.odin
 # optimized build + statically linked
-odin run -file -o:speed -extra-linker-flags:-static 02.odin
+odin build -file -o:aggressive -extra-linker-flags:-static -no-bounds-check 02.odin
 ```
 
 ## Run tests:
