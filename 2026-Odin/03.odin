@@ -5,18 +5,6 @@ import "core:os"
 import "core:strings"
 import "core:testing"
 
-Grid :: struct {
-	// data includes newlines
-	data:       string,
-	rows, cols: int,
-}
-
-make_grid :: proc(input: string) -> Grid {
-	trimmed := strings.trim_space(input)
-	rows := strings.count(trimmed, "\n") + 1
-	cols := len(trimmed) / rows
-	return Grid{data = trimmed, rows = rows, cols = cols}
-}
 
 main :: proc() {
 	path := len(os.args) > 1 ? os.args[1] : "days/03.txt"
@@ -31,54 +19,29 @@ main :: proc() {
 	p1, p2 := solved3(grid)
 	fmt.println("p1:", p1)
 	fmt.println("p2:", p2)
-
-	/*
-	iter 19'881
-	p1: 334
-	iter 33'860'680
-	p2: 1620
-	*/
-
-
-}
-
-get :: proc(grid: Grid, y, x: int) -> bool {
-	return grid.data[(grid.cols + 1) * y + x] == '#'
-}
-
-step :: proc(grid: Grid, y, x, size: int, p2_y, p3_x, p4_x, p4_y: ^int) -> (p2, p3, p4: bool) {
-	p2 = get(grid, p2_y^, x + size)
-	p3 = get(grid, y + size, p3_x^)
-	p4 = get(grid, p4_y^, p4_x^)
-	p2_y^ += 1
-	p3_x^ -= 1
-	p4_y^ += 1
-	p4_x^ -= 1
-	return
 }
 
 solved3 :: proc(grid: Grid) -> (int, int) {
 	c1, c2 := 0, 0
+	w := -2
 	for y := 0; y < grid.rows; y += 1 {
+		w += 1
 		for x := 0; x < grid.cols; x += 1 {
+			w += 1
+			if !grid.data[w] {continue}
 			for size := 1; size < min(grid.cols - x, grid.rows - y); size += 1 {
-				if !get(grid, y, x) {continue}
-				p2_y := y
-				p3_x := x
-				p4_x := x + size
-				p4_y := y + size
+				p2_w := w + size
+				p3_w := w + size * (grid.cols + 1)
+				p4_w := w + size * (grid.cols + 2)
 
-				p2, p3, p4 := step(grid, y, x, size, &p2_y, &p3_x, &p4_x, &p4_y)
-				if p2 && p3 && p4 {
-					c1 += 1
-					c2 += 1
-				}
+				c1 += int(grid.data[p2_w] & grid.data[p3_w] & grid.data[p4_w])
+				c2 += int(grid.data[p2_w] & grid.data[p3_w] & grid.data[p4_w])
 
 				for i := 0; i < min(x, grid.rows - y - size - 1); i += 1 {
-					p2, p3, p4 := step(grid, y, x, size, &p2_y, &p3_x, &p4_x, &p4_y)
-					if p2 && p3 && p4 {
-						c2 += 1
-					}
+					p2_w += grid.cols + 1
+					p3_w -= 1
+					p4_w += grid.cols
+					c2 += int(grid.data[p2_w] & grid.data[p3_w] & grid.data[p4_w])
 				}
 			}
 		}
@@ -86,75 +49,94 @@ solved3 :: proc(grid: Grid) -> (int, int) {
 	return c1, c2
 }
 
-// @(test)
-// test_day3 :: proc(t: ^testing.T) {
-// 	path := len(os.args) > 1 ? os.args[1] : "days/03.txt"
-// 	data, err := os.read_entire_file(path, context.allocator)
-// 	if !testing.expect_value(t, err, nil) {
-// 		return
-// 	}
-// 	defer delete(data)
+Grid :: struct {
+	// data includes newlines
+	data:       [24000]bool,
+	rows, cols: int,
+}
 
-// 	trimmed := strings.trim_space(string(data))
-// 	rows := strings.count(trimmed, "\n") + 1
-// 	cols := len(trimmed) / rows
-// 	grid := Grid {
-// 		data = trimmed,
-// 		rows = rows,
-// 		cols = cols,
-// 	}
+make_grid :: proc(input: string) -> Grid {
+	trimmed := strings.trim_space(input)
+	grid := Grid{}
+	for c, i in trimmed {
+		grid.rows += int(c == '\n')
+		grid.data[i] = c == '#'
+	}
+	grid.rows += 1
+	grid.cols = len(trimmed) / grid.rows
+	return grid
+}
 
-// 	// p1
-// 	testing.expect_value(t, solved3p1(grid), 334)
+// ======== TESTING ========
 
-// 	// p2
-// 	ex1 := """
-// 	#..#..#
-// 	.......
-// 	.......
-// 	#..#..#
-// 	.......
-// 	.......
-// 	#..#..#
-// 	"""
+p2_of :: proc(g: Grid) -> int {
+	_, p2 := solved3(g)
+	return p2
+}
 
+@(test)
+test_day3 :: proc(t: ^testing.T) {
+	path := len(os.args) > 1 ? os.args[1] : "days/03.txt"
+	data, err := os.read_entire_file(path, context.allocator)
+	if !testing.expect_value(t, err, nil) {
+		return
+	}
+	defer delete(data)
 
-// 	ex2 := """
-// 	..#....
-// 	....#..
-// 	.#....#
-// 	...#...
-// 	#....#.
-// 	..#....
-// 	....#..
-// 	"""
+	grid := make_grid(string(data))
+	p1, p2 := solved3(grid)
 
+	// p1
+	testing.expect_value(t, p1, 334)
 
-// 	ex3 := """
-// 	#.###
-// 	.##.#
-// 	##.##
-// 	.#.#.
-// 	.##.#
-// 	"""
-
-
-// 	ex4 := """
-// 	#######
-// 	#######
-// 	#######
-// 	#######
-// 	#######
-// 	#######
-// 	#######
-// 	"""
+	// p2
+	ex1 := """
+	#..#..#
+	.......
+	.......
+	#..#..#
+	.......
+	.......
+	#..#..#
+	"""
 
 
-// 	testing.expect_value(t, solved3p2(make_grid(ex1)), 6)
-// 	testing.expect_value(t, solved3p2(make_grid(ex2)), 6)
-// 	testing.expect_value(t, solved3p2(make_grid(ex3)), 5)
-// 	testing.expect_value(t, solved3p2(make_grid(ex4)), 196)
-// 	testing.expect_value(t, solved3p2(grid), 1620)
+	ex2 := """
+	..#....
+	....#..
+	.#....#
+	...#...
+	#....#.
+	..#....
+	....#..
+	"""
 
 
-// }
+	ex3 := """
+	#.###
+	.##.#
+	##.##
+	.#.#.
+	.##.#
+	"""
+
+
+	ex4 := """
+	#######
+	#######
+	#######
+	#######
+	#######
+	#######
+	#######
+	"""
+
+
+	testing.expect_value(t, p2_of(make_grid(ex1)), 6)
+	testing.expect_value(t, p2_of(make_grid(ex2)), 6)
+	testing.expect_value(t, p2_of(make_grid(ex3)), 5)
+	testing.expect_value(t, p2_of(make_grid(ex4)), 196)
+	testing.expect_value(t, p2, 1620)
+
+
+}
