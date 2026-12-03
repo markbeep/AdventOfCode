@@ -19,11 +19,7 @@ make_grid :: proc(input: string) -> Grid {
 }
 
 get :: proc(grid: Grid, y, x: int) -> bool {
-	if y < 0 || x < 0 || y >= grid.rows || x >= grid.cols {
-		return false
-	}
-	idx := (grid.cols + 1) * y + x
-	return grid.data[idx] == '#'
+	return grid.data[(grid.cols + 1) * y + x] == '#'
 }
 
 main :: proc() {
@@ -40,12 +36,15 @@ main :: proc() {
 	fmt.println("p2:", solved3p2(grid))
 }
 
-is_square :: proc(grid: Grid, y, x, size, rotation: int) -> bool {
-	if !get(grid, y, x) {return false}
-	if !get(grid, y + rotation, x + size) {return false}
-	if !get(grid, y + size, x - rotation) {return false}
-	if !get(grid, y + size + rotation, x + size - rotation) {return false}
-	return true
+is_square :: proc(grid: Grid, y, x, size, rotation: int) -> (is_square: bool, out_bounds: bool) {
+	if !get(grid, y, x) {return false, false}
+	if y + rotation >= grid.rows || x + size >= grid.cols {return false, true}
+	if !get(grid, y + rotation, x + size) {return false, false}
+	if y + size >= grid.rows || x - rotation < 0 {return false, true}
+	if !get(grid, y + size, x - rotation) {return false, false}
+	if y + size + rotation >= grid.rows || x + size - rotation >= grid.cols {return false, true}
+	if !get(grid, y + size + rotation, x + size - rotation) {return false, false}
+	return true, false
 }
 
 solved3p1 :: proc(grid: Grid) -> int {
@@ -53,7 +52,7 @@ solved3p1 :: proc(grid: Grid) -> int {
 	for y := 0; y < grid.rows; y += 1 {
 		for x := 0; x < grid.cols; x += 1 {
 			for size := 1; size < min(grid.cols - x, grid.rows - y); size += 1 {
-				if is_square(grid, y, x, size, 0) {
+				if sq, _ := is_square(grid, y, x, size, 0); sq {
 					c += 1
 				}
 			}
@@ -68,9 +67,9 @@ solved3p2 :: proc(grid: Grid) -> int {
 		for x := 0; x < grid.cols; x += 1 {
 			for size := 1; size < min(grid.cols - x, grid.rows - y); size += 1 {
 				for rotation := 0; rotation <= max(grid.cols - x, grid.rows - y); rotation += 1 {
-					if is_square(grid, y, x, size, rotation) {
-						c += 1
-					}
+					sq, out_bounds := is_square(grid, y, x, size, rotation)
+					if out_bounds {break}
+					if sq {c += 1}
 				}
 			}
 		}
