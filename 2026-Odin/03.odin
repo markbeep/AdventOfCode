@@ -18,10 +18,6 @@ make_grid :: proc(input: string) -> Grid {
 	return Grid{data = trimmed, rows = rows, cols = cols}
 }
 
-get :: proc(grid: Grid, y, x: int) -> bool {
-	return grid.data[(grid.cols + 1) * y + x] == '#'
-}
-
 main :: proc() {
 	path := len(os.args) > 1 ? os.args[1] : "days/03.txt"
 	data, err := os.read_entire_file(path, context.allocator)
@@ -46,14 +42,19 @@ main :: proc() {
 
 }
 
-is_square :: proc(grid: Grid, y, x, size, rotation: int) -> (is_square: bool, out_bounds: bool) {
-	if y + rotation >= grid.rows || x + size >= grid.cols {return false, true}
-	if !get(grid, y + rotation, x + size) {return false, false}
-	if y + size >= grid.rows || x - rotation < 0 {return false, true}
-	if !get(grid, y + size, x - rotation) {return false, false}
-	if y + size + rotation >= grid.rows || x + size - rotation >= grid.cols {return false, true}
-	if !get(grid, y + size + rotation, x + size - rotation) {return false, false}
-	return true, false
+get :: proc(grid: Grid, y, x: int) -> bool {
+	return grid.data[(grid.cols + 1) * y + x] == '#'
+}
+
+step :: proc(grid: Grid, y, x, size: int, p2_y, p3_x, p4_x, p4_y: ^int) -> (p2, p3, p4: bool) {
+	p2 = get(grid, p2_y^, x + size)
+	p3 = get(grid, y + size, p3_x^)
+	p4 = get(grid, p4_y^, p4_x^)
+	p2_y^ += 1
+	p3_x^ -= 1
+	p4_y^ += 1
+	p4_x^ -= 1
+	return
 }
 
 solved3 :: proc(grid: Grid) -> (int, int) {
@@ -62,28 +63,22 @@ solved3 :: proc(grid: Grid) -> (int, int) {
 		for x := 0; x < grid.cols; x += 1 {
 			for size := 1; size < min(grid.cols - x, grid.rows - y); size += 1 {
 				if !get(grid, y, x) {continue}
-
-				if sq, _ := is_square(grid, y, x, size, 0); sq {
-					c1 += 1
-				}
-
-				p2_y := y // x + size
-				p3_x := x // y + size
+				p2_y := y
+				p3_x := x
 				p4_x := x + size
 				p4_y := y + size
 
-				// for each rotation:
-				for i := 0; i <= min(x, grid.rows - y - size - 1); i += 1 {
-					p2 := get(grid, p2_y, x + size)
-					p3 := get(grid, y + size, p3_x)
-					p4 := get(grid, p4_y, p4_x)
+				p2, p3, p4 := step(grid, y, x, size, &p2_y, &p3_x, &p4_x, &p4_y)
+				if p2 && p3 && p4 {
+					c1 += 1
+					c2 += 1
+				}
+
+				for i := 0; i < min(x, grid.rows - y - size - 1); i += 1 {
+					p2, p3, p4 := step(grid, y, x, size, &p2_y, &p3_x, &p4_x, &p4_y)
 					if p2 && p3 && p4 {
 						c2 += 1
 					}
-					p2_y += 1
-					p3_x -= 1
-					p4_y += 1
-					p4_x -= 1
 				}
 			}
 		}
