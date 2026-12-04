@@ -30,44 +30,24 @@ fits :: proc(input: []u8, sub: []u8) -> bool {
 		a := input[i]
 		b := sub[i % len(sub)]
 
-		if a == '?' && b == '?' do continue
-		if a == '?' {
-			input[i] = b
-			continue
-		}
+		if a == '?' do continue
 		if b == '?' {
 			sub[i % len(sub)] = a
 			continue
 		}
-		if a != b {
-			return false
-		}
+		if a != b do return false
 	}
 	return true
 }
 
 comp_line :: proc(line: string) -> int {
-	has_char := false
-	for c in line {
-		if c != '?' {
-			has_char = true
-			break
-		}
-	}
-	if !has_char do return 1
-
-	mn := len(line)
 	for l := 1; l <= len(line); l += 1 {
 		sub := make([]u8, l)
 		copy(sub, line[:l])
 		defer delete(sub)
-		line_buf := make([]u8, len(line))
-		copy(line_buf, line)
-		defer delete(line_buf)
-
-		if fits(line_buf, sub) do mn = min(mn, l)
+		if fits(transmute([]u8)line, sub) do return l
 	}
-	return mn
+	return len(line)
 }
 
 
