@@ -21,34 +21,29 @@ main :: proc() {
 	}
 
 	fmt.println("p1:", c)
-	// one_line, _ := strings.replace_all(trimmed, "\n", "")
-	// fmt.println("p2:", comp_line(one_line))
+	one_line, _ := strings.replace_all(trimmed, "\n", "")
+	fmt.println("p2:", comp_line(one_line))
 }
 
 fits :: proc(input: []u8, sub: []u8) -> bool {
-	for offset := 0; offset < len(sub); offset += 1 {
-		match := true
-		for i := 0; i < len(input); i += 1 {
-			a := input[i]
-			b := sub[(i + offset) % len(sub)]
+	for i := 0; i < len(input); i += 1 {
+		a := input[i]
+		b := sub[i % len(sub)]
 
-			if a == '?' && b == '?' do continue
-			if a == '?' {
-				input[i] = b
-				continue
-			}
-			if b == '?' {
-				sub[(i + offset) % len(sub)] = a
-				continue
-			}
-			if a != b {
-				match = false
-				break
-			}
+		if a == '?' && b == '?' do continue
+		if a == '?' {
+			input[i] = b
+			continue
 		}
-		if match do return true
+		if b == '?' {
+			sub[i % len(sub)] = a
+			continue
+		}
+		if a != b {
+			return false
+		}
 	}
-	return false
+	return true
 }
 
 comp_line :: proc(line: string) -> int {
@@ -62,17 +57,15 @@ comp_line :: proc(line: string) -> int {
 	if !has_char do return 1
 
 	mn := len(line)
-	for i := 0; i < len(line); i += 1 {
-		for l := 1; l < len(line) - i + 1; l += 1 {
-			sub := make([]u8, l)
-			copy(sub, line[i:i + l])
-			defer delete(sub)
-			line_buf := make([]u8, len(line))
-			copy(line_buf, line)
-			defer delete(line_buf)
+	for l := 1; l <= len(line); l += 1 {
+		sub := make([]u8, l)
+		copy(sub, line[:l])
+		defer delete(sub)
+		line_buf := make([]u8, len(line))
+		copy(line_buf, line)
+		defer delete(line_buf)
 
-			if fits(line_buf, sub) do mn = min(mn, l)
-		}
+		if fits(line_buf, sub) do mn = min(mn, l)
 	}
 	return mn
 }
