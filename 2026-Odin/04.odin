@@ -1,90 +1,89 @@
 package main
 
 import "core:fmt"
+import "core:os"
+import "core:strings"
 import "core:testing"
 
 main :: proc() {
-	fmt.println("p1:", brute("o??v???y"))
+	path := len(os.args) > 1 ? os.args[1] : "days/04.txt"
+	data, err := os.read_entire_file(path, context.allocator)
+	if err != nil {
+		fmt.printf("failed to read file: %v", err)
+		return
+	}
+
+	c := 0
+	trimmed := strings.trim_space(string(data))
+	it := trimmed
+	for line in strings.split_lines_iterator(&it) {
+		c += comp_line(line)
+	}
+
+	fmt.println("p1:", c)
+	// one_line, _ := strings.replace_all(trimmed, "\n", "")
+	// fmt.println("p2:", comp_line(one_line))
 }
 
-comp_line :: proc(line: []u8) -> int {
-	N := len(line)
-	i, l := 1, 1
-	for {
-		matches := true
-		// for k := 0; k < i
-		if line[i] == line[(i - l)] {
-			i += 1
-		} else if i - l == 0 {
-			l += 1
-			i += 1
-		} else {
-			l += 1
-		}
-		if i >= N {
-			break
-		}
-		// fmt.printfln(
-		// 	"%s(%c)%s[%c]%s (len=%d)",
-		// 	line[:i - l],
-		// 	line[i - l],
-		// 	line[i - l + 1:i],
-		// 	line[i],
-		// 	line[i + 1:],
-		// 	l,
-		// )
-	}
-	return l
-}
+fits :: proc(input: []u8, sub: []u8) -> bool {
+	for offset := 0; offset < len(sub); offset += 1 {
+		match := true
+		for i := 0; i < len(input); i += 1 {
+			a := input[i]
+			b := sub[(i + offset) % len(sub)]
 
-ALL_COLORS := "roygbv"
-
-brute :: proc(line: string) -> int {
-	used: [256]bool
-	ill := 0
-	for c in line {
-		if c != '?' do used[c] = true
-		else do ill += 1
-	}
-	colors := make([dynamic]u8, 0, 6)
-	defer delete(colors)
-	for c in transmute([]u8)ALL_COLORS {
-		if used[c] do append(&colors, c)
-	}
-	if len(colors) == 0 {return 1}
-
-
-	it, _ := make_multiset_iterator(len(colors), ill)
-	defer destroy_multiset_iterator(&it)
-
-	mn := max(int)
-	buf := make([]u8, len(line))
-	defer delete(buf)
-
-	for combine(&it) {
-		q_idx := 0
-		for c, i in line {
-			if line[i] == '?' {
-				buf[i] = colors[it.idx[q_idx]]
-				q_idx += 1
-			} else {
-				buf[i] = line[i]
+			if a == '?' && b == '?' do continue
+			if a == '?' {
+				input[i] = b
+				continue
+			}
+			if b == '?' {
+				sub[(i + offset) % len(sub)] = a
+				continue
+			}
+			if a != b {
+				match = false
+				break
 			}
 		}
-		res := comp_line(buf)
-		fmt.println(string(buf), "res=", res)
-		mn = min(mn, res)
+		if match do return true
 	}
+	return false
+}
 
+comp_line :: proc(line: string) -> int {
+	has_char := false
+	for c in line {
+		if c != '?' {
+			has_char = true
+			break
+		}
+	}
+	if !has_char do return 1
+
+	mn := len(line)
+	for i := 0; i < len(line); i += 1 {
+		for l := 1; l < len(line) - i + 1; l += 1 {
+			sub := make([]u8, l)
+			copy(sub, line[i:i + l])
+			defer delete(sub)
+			line_buf := make([]u8, len(line))
+			copy(line_buf, line)
+			defer delete(line_buf)
+
+			if fits(line_buf, sub) do mn = min(mn, l)
+		}
+	}
 	return mn
 }
 
+
 @(test)
 test_day4 :: proc(t: ^testing.T) {
-	testing.expect_value(t, brute("????????"), 1)
-	testing.expect_value(t, brute("rgbrgbrgbr"), 3)
-	testing.expect_value(t, brute("rgby"), 4)
-	testing.expect_value(t, brute("?rv"), 2)
-	testing.expect_value(t, brute("ooovoovy"), 8)
-	testing.expect_value(t, brute("o??v???y"), 5)
+	testing.expect_value(t, comp_line("????????"), 1)
+	testing.expect_value(t, comp_line("rgbrgbrgbr"), 3)
+	testing.expect_value(t, comp_line("rgby"), 4)
+	testing.expect_value(t, comp_line("?rv"), 2)
+	testing.expect_value(t, comp_line("ooovoovy"), 8)
+	testing.expect_value(t, comp_line("o??v???y"), 5)
 }
