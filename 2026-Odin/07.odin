@@ -24,8 +24,7 @@ main :: proc() {
 Coord :: struct {x, y: int}
 Relative :: struct {dx, dy: int, from: string}
 Between :: struct {a, b: string}
-Away :: struct {mid, side: string}
-Position :: union {Coord,Relative,Between,Away}
+Position :: union {Coord,Relative,Between}
 // odinfmt: enable
 
 solved7p1 :: proc(input: string) {
@@ -52,13 +51,8 @@ solved7p1 :: proc(input: string) {
 		}
 	}
 
-	vis := make(map[string]struct{})
-	shovel, ok := get_position_fix(&positions, &vis, "SHOVEL").?
-	if ok do fmt.printfln("p1: %d,%d", shovel.x, shovel.y)
-
-	x, ok2 := get_position_fix(&positions, &vis, "X").?
-	if ok2 do fmt.printfln("p2: %d,%d", x.x, x.y)
-	else do fmt.println("p2: <pos not found>")
+	shovel := get_position(&positions, "SHOVEL")
+	fmt.printfln("p1: %d,%d", shovel.x, shovel.y)
 }
 
 get_position :: proc(positions: ^map[string]Position, key: string) -> Coord {
@@ -76,64 +70,17 @@ get_position :: proc(positions: ^map[string]Position, key: string) -> Coord {
 		c := Coord{(a.x + b.x) / 2, (a.y + b.y) / 2}
 		positions[key] = c
 		return c
-	case Away:
-		mid := get_position(positions, p.mid)
-		side := get_position(positions, p.side)
-		x := mid.x - side.x + mid.x
-		y := mid.y - side.y + mid.y
-		c := Coord{x, y}
-		positions[key] = c
-		return c
 	case:
 		return Coord{0, 0}
 	}
 }
 
-get_position_fix :: proc(
-	positions: ^map[string]Position,
-	vis: ^map[string]struct{},
-	key: string,
-) -> Maybe(Coord) {
-	if _, visited := vis[key]; visited {
-		if c, ok := positions[key].(Coord); ok do return c
-		return nil
-	}
-	vis[key] = {}
-
-	switch p in positions[key] {
-	case Coord:
-		return p
-	case Relative:
-		from, ok := get_position_fix(positions, vis, p.from).?
-		if !ok do return nil
-		c := Coord{from.x + p.dx, from.y + p.dy}
-		positions[key] = c
-		return c
-	case Between:
-		a, ok := get_position_fix(positions, vis, p.a).?
-		if !ok do return nil
-		b, ok2 := get_position_fix(positions, vis, p.b).?
-		if !ok2 do return nil
-		c := Coord{(a.x + b.x) / 2, (a.y + b.y) / 2}
-		positions[key] = c
-		return c
-	case Away:
-		mid, ok := get_position_fix(positions, vis, p.mid).?
-		if !ok do return nil
-		side, ok2 := get_position_fix(positions, vis, p.side).?
-		if !ok2 do return nil
-		x := mid.x - side.x + mid.x
-		y := mid.y - side.y + mid.y
-		c := Coord{x, y}
-		positions[key] = c
-		return c
-	case:
-		return nil
-	}
-}
+// EPS :: 0.000001
+EPS :: 0
 
 solved7p2 :: proc(input: string) {
 	positions := make(map[string][dynamic]Position)
+	rules := 0
 
 	re_coord, _ := regex.create(`(\w+) is at (\d+),(\d+)`)
 	re_relative, _ := regex.create(`(\w+) is ([+-]\d+),([+-]\d+) from (\w+)`)
@@ -148,6 +95,7 @@ solved7p2 :: proc(input: string) {
 			y, _ := strconv.parse_int(capture.groups[3])
 			if _, ex := positions[capture.groups[1]]; !ex do positions[capture.groups[1]] = make([dynamic]Position)
 			append(&positions[capture.groups[1]], Coord{x, y})
+			rules += 1
 		} else if _, succ = regex.match(re_relative, l, &capture); succ {
 			dx, _ := strconv.parse_int(capture.groups[2])
 			dy, _ := strconv.parse_int(capture.groups[3])
@@ -155,26 +103,114 @@ solved7p2 :: proc(input: string) {
 			if _, ex := positions[capture.groups[1]]; !ex do positions[capture.groups[1]] = make([dynamic]Position)
 			if _, ex := positions[capture.groups[4]]; !ex do positions[capture.groups[4]] = make([dynamic]Position)
 			append(&positions[capture.groups[1]], Relative{dx, dy, capture.groups[4]})
-			// p2
-			append(&positions[capture.groups[4]], Relative{-dx, -dy, capture.groups[1]})
+			rules += 1
 		} else if _, succ = regex.match(re_between, l, &capture); succ {
 			if _, ex := positions[capture.groups[1]]; !ex do positions[capture.groups[1]] = make([dynamic]Position)
 			if _, ex := positions[capture.groups[2]]; !ex do positions[capture.groups[2]] = make([dynamic]Position)
 			if _, ex := positions[capture.groups[3]]; !ex do positions[capture.groups[3]] = make([dynamic]Position)
 
 			append(&positions[capture.groups[1]], Between{capture.groups[2], capture.groups[3]})
-			// p2
-			append(&positions[capture.groups[2]], Away{capture.groups[1], capture.groups[3]})
-			append(&positions[capture.groups[3]], Away{capture.groups[1], capture.groups[2]})
+			rules += 1
 		}
 	}
 
-	vis := make(map[string]struct{})
-	shovel := get_positions_fix(&positions, &vis, "SHOVEL")
-	fmt.println("p1:", shovel)
-	vis = make(map[string]struct{})
-	x := get_positions_fix(&positions, &vis, "X")
-	fmt.println("p2:", x)
+	idxs := make(map[string]int)
+	idx_acc := 0
+	get_name_col :: proc(idxs: ^map[string]int, acc: ^int, name: string) -> int {
+		idx, exists := idxs[name]
+		if !exists {
+			idx = acc^
+			idxs[name] = acc^
+			acc^ += 1
+		}
+		return idx
+	}
+
+	ncols := len(positions) + 1
+	nrows := rules
+	gauss_x := make([dynamic][dynamic]int, nrows)
+	gauss_y := make([dynamic][dynamic]int, nrows)
+
+	i := 0
+	for name, equations in positions {
+		idx := get_name_col(&idxs, &idx_acc, name)
+		for eq in equations {
+			gauss_x[i] = make([dynamic]int, ncols)
+			gauss_y[i] = make([dynamic]int, ncols)
+			switch p in eq {
+			case Coord:
+				// A = x
+				gauss_x[i][idx] = 1
+				gauss_x[i][ncols - 1] = p.x
+
+				gauss_y[i][idx] = 1
+				gauss_y[i][ncols - 1] = p.y
+			case Relative:
+				// A - B = dx
+				from_idx := get_name_col(&idxs, &idx_acc, p.from)
+				gauss_x[i][idx] = 1
+				gauss_x[i][from_idx] = -1
+				gauss_x[i][ncols - 1] = p.dx
+
+				gauss_y[i][idx] = 1
+				gauss_y[i][from_idx] = -1
+				gauss_y[i][ncols - 1] = p.dy
+			case Between:
+				// 2M - A - B = 0
+				a_idx := get_name_col(&idxs, &idx_acc, p.a)
+				b_idx := get_name_col(&idxs, &idx_acc, p.b)
+				gauss_x[i][idx] = 2
+				gauss_x[i][a_idx] = -1
+				gauss_x[i][b_idx] = -1
+
+				gauss_y[i][idx] = 2
+				gauss_y[i][a_idx] = -1
+				gauss_y[i][b_idx] = -1
+			}
+			i += 1
+		}
+	}
+
+	fmt.println(gauss_x[:])
+
+	r := 0
+	for col in 0 ..< ncols {
+		p_opt: Maybe(int)
+		for i in r ..< nrows {
+			if abs(gauss_x[i][col]) > EPS do p_opt = i
+		}
+		p := p_opt.? or_continue
+		// swap
+		gauss_x[p], gauss_x[r] = gauss_x[r], gauss_x[p]
+		// scale
+		fact := gauss_x[r][col]
+		for i in col ..< ncols do gauss_x[r][i] /= fact
+		// sub other rows
+		for i in 0 ..< nrows {
+			if i == r do continue
+			fact = gauss_x[i][col]
+			if abs(fact) <= EPS do continue
+			for c in 0 ..< ncols {
+				gauss_x[i][c] -= gauss_x[r][c] * fact
+			}
+		}
+		r += 1
+	}
+
+	// fmt.println(gauss_x[:])
+
+	shov_idx := get_name_col(&idxs, &idx_acc, "SHOVEL")
+	for row in gauss_x {
+		if (abs(row[shov_idx]) <= EPS) do continue
+		fmt.println(row[shov_idx], "=", row[ncols - 1])
+	}
+
+	// vis := make(map[string]struct{})
+	// shovel := get_positions_fix(&positions, &vis, "SHOVEL")
+	// fmt.println("p1:", shovel)
+	// vis = make(map[string]struct{})
+	// x := get_positions_fix(&positions, &vis, "X")
+	// fmt.println("p2:", x)
 }
 
 get_positions_fix :: proc(
@@ -201,15 +237,15 @@ get_positions_fix :: proc(
 			b := get_positions_fix(positions, vis, p.b).? or_continue
 			c := Coord{(a.x + b.x) / 2, (a.y + b.y) / 2}
 			return c
-		case Away:
-			if _, visited := vis[p.mid]; visited do continue
-			if _, visited := vis[p.side]; visited do continue
-			mid := get_positions_fix(positions, vis, p.mid).? or_continue
-			side := get_positions_fix(positions, vis, p.side).? or_continue
-			x := mid.x - side.x + mid.x
-			y := mid.y - side.y + mid.y
-			c := Coord{x, y}
-			return c
+		// case Away:
+		// 	if _, visited := vis[p.mid]; visited do continue
+		// 	if _, visited := vis[p.side]; visited do continue
+		// 	mid := get_positions_fix(positions, vis, p.mid).? or_continue
+		// 	side := get_positions_fix(positions, vis, p.side).? or_continue
+		// 	x := mid.x - side.x + mid.x
+		// 	y := mid.y - side.y + mid.y
+		// 	c := Coord{x, y}
+		// 	return c
 		}
 	}
 	fmt.printfln("key %s failed: %v", key, positions[key])
@@ -223,7 +259,7 @@ test_day7 :: proc(t: ^testing.T) {
 
 	positions["F"] = Coord{9960, 13817}
 	positions["SHOVEL"] = Coord{10185, 13797}
-	positions["C"] = Away{"SHOVEL", "F"}
+	// positions["C"] = Away{"SHOVEL", "F"}
 
-	testing.expect_value(t, get_position(&positions, "C"), Coord{10410, 13777})
+	// testing.expect_value(t, get_position(&positions, "C"), Coord{10410, 13777})
 }
