@@ -3,6 +3,7 @@ package main
 import "core:fmt"
 import "core:os"
 import "core:strings"
+import "lib/draw"
 
 main :: proc() {
 	path := len(os.args) > 1 ? os.args[1] : "days/09.txt"
@@ -38,6 +39,7 @@ solved9p2 :: proc(input: string) {
 	full := try(board)
 	if b, ok := full.?; ok {
 		fmt.printfln("p2: %d", estimate(b))
+		draw.draw(draw.Board(b), "day9.png", 10)
 	} else {
 		fmt.println("p2: <no sol>")
 	}
