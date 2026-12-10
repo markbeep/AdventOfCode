@@ -1,5 +1,6 @@
 package main
 
+import pq "core:container/priority_queue"
 import "core:container/queue"
 import "core:fmt"
 import "core:os"
@@ -23,7 +24,7 @@ main :: proc() {
 		lab := Labyrinth{raw_lab, ncols, nrows}
 
 		p1 *= solved10p1(lab)
-		if v, ok := solved10p2(lab).?; ok {
+		if v, ok := a_star(lab).?; ok {
 			p2 *= int(v)
 		} else {
 			fmt.printfln("solve p2 failed for i=%d", i)
@@ -44,40 +45,32 @@ lab_get :: proc(lab: Labyrinth, x, y: i8) -> u8 {
 
 // odinfmt: disable
 V2 :: distinct [2]i8
-DistTo :: struct {to: V2, dist: int}
+DistTo :: struct {to: V2, dist: i16}
 Dir :: enum {L, R, T, B}
 Delta := [Dir]V2 {.L = {-1, 0},.R = {1, 0},.T = {0, -1},.B = {0, 1}}
 Dirs :: bit_set[Dir]
 // odinfmt: enable
 
 solved10p1 :: proc(lab: Labyrinth) -> int {
-	// Robot -> Shelter -> distance
-	positions := make(map[V2]map[V2]int)
+	// Robot -> distance
+	positions := make(map[V2]i16)
 
+	total := 0
 	for y in 0 ..< lab.nrows {
 		for x in 0 ..< lab.ncols {
 			c := lab_get(lab, x, y)
 			if c == '@' {
-				robot_pos: V2 = {x, y}
-				positions[robot_pos] = make(map[V2]int)
-				dist_to_all_shelters(lab, robot_pos, &positions[robot_pos])
+				_, dist := dist_to_shelter(lab, {x, y})
+				total += int(dist)
 			}
-		}
-	}
-
-	total := 0
-	for k, v in positions {
-		if len(v) == 1 {
-			for _, dist in v do total += dist
-		} else {
-			fmt.printfln("k=%v has more than 1 possible shelter", k)
 		}
 	}
 	return total
 }
 
 
-dist_to_all_shelters :: proc(lab: Labyrinth, start: V2, dist_to: ^map[V2]int) {
+@(require_results)
+dist_to_shelter :: proc(lab: Labyrinth, start: V2) -> (to: V2, distance: i16) {
 	stack := make([dynamic]DistTo)
 	defer delete(stack)
 	vis := make(map[V2]struct{})
@@ -88,67 +81,94 @@ dist_to_all_shelters :: proc(lab: Labyrinth, start: V2, dist_to: ^map[V2]int) {
 		cur := pop(&stack)
 		if _, visited := vis[cur.to]; visited do continue
 		vis[cur.to] = {}
-		if lab_get(lab, cur.to.x, cur.to.y) == 'S' do dist_to[cur.to] = cur.dist
+		if lab_get(lab, cur.to.x, cur.to.y) == 'S' do return cur.to, cur.dist
 		for delta in Delta {
 			n := cur.to + delta
 			c := lab_get(lab, n.x, n.y)
 			if c != '#' do append(&stack, DistTo{to = {n.x, n.y}, dist = cur.dist + 1})
 		}
 	}
+	return
 }
 
 // odinfmt: disable
 MAX_ROBOTS :: 16
+MAX_SIZE :: 5000
 MultiV2 :: distinct [MAX_ROBOTS]V2
-MultiDistTo :: struct #packed {to: MultiV2, dist: i16}
+MultiDistToH :: struct {to: MultiV2, dist: i16, h: i16}
 // odinfmt: enable
 
-solved10p2 :: proc(lab: Labyrinth) -> Maybe(i16) {
-	q: queue.Queue(MultiDistTo)
-	queue.init(&q)
-	defer queue.destroy(&q)
-	vis := make(map[MultiV2]struct{})
+a_star :: proc(lab: Labyrinth) -> Maybe(i16) {
+	q: pq.Priority_Queue(MultiDistToH)
+	pq.init(&q, less = proc(a, b: MultiDistToH) -> bool {
+			is_less := a.h + a.dist < b.h + b.dist
+			if is_less do return true
+			if a.h + a.dist == b.h + b.dist do return a.dist > b.dist
+			return false
+		}, swap = pq.default_swap_proc(MultiDistToH))
+	defer pq.destroy(&q)
+	vis := make(map[MultiV2]struct{}, MAX_SIZE)
 	defer delete(vis)
 
-	start := MultiV2{}
+	starts, destinations: MultiV2
 	acc := 0
 	for y in 0 ..< lab.nrows {
 		for x in 0 ..< lab.ncols {
 			c := lab_get(lab, x, y)
 			if c == '@' {
 				robot_pos: V2 = {x, y}
-				start[acc] = robot_pos
+				starts[acc] = robot_pos
+				destinations[acc], _ = dist_to_shelter(lab, robot_pos)
 				acc += 1
 			}
 		}
 	}
-	queue.push(&q, {start, 0})
-	vis[start] = {}
 
-	for queue.len(q) > 0 {
-		cur := queue.pop_front(&q)
+	// Compute the maximum distance from any robot's current position to its shelter's position
+	get_manh_distance :: proc(currents, destinations: []V2) -> i16 {
+		mx: i16
+		for v in soa_zip(c = currents, d = destinations) {
+			manh_dist := i16(abs(v.c.x - v.d.x)) + i16(abs(v.c.y - v.d.y))
+			mx = max(mx, manh_dist)
+		}
+		return mx
+	}
+
+	pq.push(&q, {starts, 0, get_manh_distance(starts[:acc], destinations[:acc])})
+
+	iter := 0
+
+	for pq.len(q) > 0 {
+		cur := pq.pop(&q)
+
+		if _, visited := vis[cur.to]; visited do continue
+		vis[cur.to] = {}
+
+		// are all in a shelter?
+		all_shelter := true
+		for i in 0 ..< acc {
+			if lab_get(lab, cur.to[i].x, cur.to[i].y) != 'S' {
+				all_shelter = false
+				break
+			}
+		}
+		if all_shelter do return cur.dist
+
+
 		for delta in Delta {
-			// are all in a shelter?
-			all_shelter := true
-
 			next := MultiV2{}
 			for i in 0 ..< acc {
 				n := cur.to[i] + delta
 				c := lab_get(lab, n.x, n.y)
 				// stay at old pos (if trying to move into #), or update to new pos
-				if c == '#' {
-					next[i] = cur.to[i]
-					all_shelter &&= lab_get(lab, cur.to[i].x, cur.to[i].y) == 'S'
-				} else {
-					next[i] = {n.x, n.y}
-					all_shelter &&= c == 'S'
-				}
+				if c == '#' do next[i] = cur.to[i]
+				else do next[i] = {n.x, n.y}
 			}
-			if all_shelter do return cur.dist + 1
 
-			if _, visited := vis[next]; next != cur.to && !visited {
-				queue.push(&q, MultiDistTo{to = next, dist = cur.dist + 1})
-				vis[next] = {}
+			if next != cur.to {
+				if _, visited := vis[next]; visited do continue
+				h := get_manh_distance(next[:acc], destinations[:acc])
+				pq.push(&q, MultiDistToH{to = next, dist = cur.dist + 1, h = h})
 			}
 		}
 	}
