@@ -100,17 +100,17 @@ MultiDistToH :: struct {to: MultiV2, dist: i16, h: i16}
 
 a_star :: proc(lab: Labyrinth) -> Maybe(i16) {
 	q: pq.Priority_Queue(MultiDistToH)
-	pq.init(&q, less = proc(a, b: MultiDistToH) -> bool {
-			is_less := a.h + a.dist < b.h + b.dist
-			if is_less do return true
-			if a.h + a.dist == b.h + b.dist do return a.dist > b.dist
-			return false
-		}, swap = pq.default_swap_proc(MultiDistToH))
+	pq.init(
+		&q,
+		less = proc(a, b: MultiDistToH) -> bool {return a.h + a.dist < b.h + b.dist},
+		swap = pq.default_swap_proc(MultiDistToH),
+	)
 	defer pq.destroy(&q)
 	vis := make(map[MultiV2]struct{}, MAX_SIZE)
 	defer delete(vis)
 
-	starts, destinations: MultiV2
+	shelter_distances := make(map[V2]i16, MAX_ROBOTS)
+	starts: MultiV2
 	acc := 0
 	for y in 0 ..< lab.nrows {
 		for x in 0 ..< lab.ncols {
@@ -118,23 +118,14 @@ a_star :: proc(lab: Labyrinth) -> Maybe(i16) {
 			if c == '@' {
 				robot_pos: V2 = {x, y}
 				starts[acc] = robot_pos
-				destinations[acc], _ = dist_to_shelter(lab, robot_pos)
 				acc += 1
+			} else if c == 'S' {
+				dist_to_all(lab, {x, y}, &shelter_distances)
 			}
 		}
 	}
 
-	// Compute the maximum distance from any robot's current position to its shelter's position
-	get_manh_distance :: proc(currents, destinations: []V2) -> i16 {
-		mx: i16
-		for v in soa_zip(c = currents, d = destinations) {
-			manh_dist := i16(abs(v.c.x - v.d.x)) + i16(abs(v.c.y - v.d.y))
-			mx = max(mx, manh_dist)
-		}
-		return mx
-	}
-
-	pq.push(&q, {starts, 0, get_manh_distance(starts[:acc], destinations[:acc])})
+	pq.push(&q, {starts, 0, get_dist_to_shelter(starts[:acc], shelter_distances)})
 
 	iter := 0
 
@@ -167,11 +158,39 @@ a_star :: proc(lab: Labyrinth) -> Maybe(i16) {
 
 			if next != cur.to {
 				if _, visited := vis[next]; visited do continue
-				h := get_manh_distance(next[:acc], destinations[:acc])
+				h := get_dist_to_shelter(next[:acc], shelter_distances)
 				pq.push(&q, MultiDistToH{to = next, dist = cur.dist + 1, h = h})
 			}
 		}
 	}
-
 	return nil
+}
+
+dist_to_all :: proc(lab: Labyrinth, start: V2, distances: ^map[V2]i16) {
+	q: queue.Queue(DistTo)
+	queue.init(&q)
+	defer queue.destroy(&q)
+
+	queue.enqueue(&q, {start, 0})
+
+	for queue.len(q) > 0 {
+		cur := queue.dequeue(&q)
+		if _, visited := distances[cur.to]; visited do continue
+		distances[cur.to] = cur.dist
+
+		for delta in Delta {
+			n := cur.to + delta
+			c := lab_get(lab, n.x, n.y)
+			if c != '#' do queue.enqueue(&q, DistTo{to = {n.x, n.y}, dist = cur.dist + 1})
+		}
+	}
+}
+
+// Compute the maximum distance from any robot's current position to its shelter's position
+get_dist_to_shelter :: proc(currents: []V2, shelter_dists: map[V2]i16) -> i16 {
+	mx: i16
+	for v in currents {
+		mx = max(mx, shelter_dists[v])
+	}
+	return mx
 }
