@@ -20,6 +20,9 @@ Model :: distinct rawptr
 Ast :: distinct rawptr
 Sort :: distinct rawptr
 Symbol :: distinct rawptr
+Goal :: distinct rawptr
+Tactic :: distinct rawptr
+ApplyResult :: distinct rawptr
 
 // Result of a check: True = satisfiable (a model exists), False = unsatisfiable, Undef = gave up (timeout etc).
 Lbool :: enum c.int {
@@ -194,6 +197,47 @@ foreign lib {
 	// Read a bool literal (e.g. from model_eval).
 	get_bool_value :: proc(ctx: Context, a: Ast) -> Lbool ---
 
+	// ---- quantifiers ----
+
+	// exists bound[0..n]: body. bound are consts from mk_const. Prefer the `exists` wrapper below.
+	mk_exists_const :: proc(ctx: Context, weight: c.uint, num_bound: c.uint, bound: [^]Ast, num_patterns: c.uint, patterns: rawptr, body: Ast) -> Ast ---
+
+	// ---- goals & tactics: rewrite formulas instead of just checking them ----
+	// Flow: g := mk_goal(ctx, false, false, false); goal_inc_ref; goal_assert(...);
+	//       t := mk_tactic(ctx, "qe"); tactic_inc_ref; r := tactic_apply(ctx, t, g); apply_result_inc_ref;
+	//       for i in 0..<apply_result_get_num_subgoals(ctx, r) { sub := apply_result_get_subgoal(ctx, r, i); ... }
+	// A result with several subgoals means their disjunction (OR). Formulas within one goal are a conjunction (AND).
+
+	// A new empty goal. Pass false for all three flags unless you need models/cores/proofs. Call goal_inc_ref.
+	mk_goal :: proc(ctx: Context, models, unsat_cores, proofs: bool) -> Goal ---
+	goal_inc_ref :: proc(ctx: Context, g: Goal) ---
+	goal_dec_ref :: proc(ctx: Context, g: Goal) ---
+	// Add a formula to the goal.
+	goal_assert :: proc(ctx: Context, g: Goal, a: Ast) ---
+	// Number of formulas in the goal.
+	goal_size :: proc(ctx: Context, g: Goal) -> c.uint ---
+	// The idx-th formula of the goal.
+	goal_formula :: proc(ctx: Context, g: Goal, idx: c.uint) -> Ast ---
+	// A goal as text.
+	goal_to_string :: proc(ctx: Context, g: Goal) -> cstring ---
+
+	// A tactic by name, e.g. "qe", "simplify", "ctx-solver-simplify". Call tactic_inc_ref.
+	mk_tactic :: proc(ctx: Context, name: cstring) -> Tactic ---
+	tactic_inc_ref :: proc(ctx: Context, t: Tactic) ---
+	tactic_dec_ref :: proc(ctx: Context, t: Tactic) ---
+	// Run t1, then t2 on every resulting subgoal.
+	tactic_and_then :: proc(ctx: Context, t1, t2: Tactic) -> Tactic ---
+	// Help text for a tactic.
+	tactic_get_help :: proc(ctx: Context, t: Tactic) -> cstring ---
+	// Apply a tactic to a goal. Call apply_result_inc_ref on the result.
+	tactic_apply :: proc(ctx: Context, t: Tactic, g: Goal) -> ApplyResult ---
+	apply_result_inc_ref :: proc(ctx: Context, r: ApplyResult) ---
+	apply_result_dec_ref :: proc(ctx: Context, r: ApplyResult) ---
+	apply_result_get_num_subgoals :: proc(ctx: Context, r: ApplyResult) -> c.uint ---
+	// The i-th subgoal. Owned by the result: keep the result alive (or goal_inc_ref this) while you use it.
+	apply_result_get_subgoal :: proc(ctx: Context, r: ApplyResult, i: c.uint) -> Goal ---
+	apply_result_to_string :: proc(ctx: Context, r: ApplyResult) -> cstring ---
+
 	// ---- debugging (strings valid until the next Z3 call) ----
 
 	// An expression as text (SMT-LIB syntax).
@@ -238,3 +282,8 @@ all_distinct :: proc(ctx: Context, args: ..Ast) -> Ast {return mk_distinct(
 		c.uint(len(args)),
 		raw_data(args),
 	)}
+
+// exists vars: body. vars are consts from mk_const.
+exists :: proc(ctx: Context, body: Ast, vars: ..Ast) -> Ast {
+	return mk_exists_const(ctx, 0, c.uint(len(vars)), raw_data(vars), 0, nil, body)
+}
