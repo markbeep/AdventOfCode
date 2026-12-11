@@ -51,26 +51,47 @@ Interval :: struct {
 	from, to: int,
 }
 
+interval_join :: proc(a, b: Interval) -> Maybe(Interval) {
+	b_from_in_a := a.from <= b.from && b.from <= a.to
+	b_to_in_a := a.from <= b.to && b.to <= a.to
+	a_from_in_b := b.from <= a.from && a.from <= b.to
+	a_to_in_b := b.from <= a.to && a.to <= b.to
+	one_off := abs(a.to - b.from) == 1 || abs(a.from - b.to) == 1
+	if b_from_in_a || b_to_in_a || a_from_in_b || a_to_in_b || one_off {
+		return Interval{min(a.from, b.from), max(a.to, b.to)}
+	}
+	return nil
+}
+
+interval_insert :: proc(intvls: ^[dynamic]Interval, a: Interval) {
+	for i in 0 ..< len(intvls) {
+		if joined, ok := interval_join(intvls[i], a).?; ok {
+			intvls[i] = joined
+			return
+		}
+	}
+	append(intvls, a)
+}
+
+interval_len :: proc(a: Interval) -> int {return a.to - a.from + 1}
+
 solved11p2 :: proc(input: string) -> int {
 	re_eq, _ := regex.create(`acc = (-?\w+) ([+-]) (-?\w+)(?: if acc ([<>]) (-?\w+))?`)
 	capture := regex.preallocate_capture()
 	defer regex.destroy_capture(capture)
-
 	lines, _ := strings.split_lines(input)
 
-	accs := make(map[int]struct{})
-	accs[2026] = {}
+	accs := make([dynamic]Interval)
+	new_accs := make([dynamic]Interval)
+	append(&accs, {2026, 2026})
 
 	for i := len(lines) - 1; i >= 0; i -= 1 {
-		fmt.println("line:", i, len(accs))
 		line := lines[i]
 		num, _ := regex.match_with_preallocated_capture(re_eq, line, &capture)
 
 		summand: int
 		if lhs, ok := strconv.parse_int(capture.groups[1], 10); ok do summand = -lhs
 		if rhs, ok := strconv.parse_int(capture.groups[3], 10); ok do summand = -rhs
-
-		// fmt.printfln("%s | sum=%d", line, summand)
 
 		has_condition := num == 6
 		gt := false
@@ -81,24 +102,47 @@ solved11p2 :: proc(input: string) -> int {
 			gt = capture.groups[4][0] == '>'
 		}
 
-		new_accs := make(map[int]struct{}, len(accs))
-		for acc in accs {
-			x := acc + summand
-			if capture.groups[2][0] == '-' do x = -x
+
+		for acc, i in accs {
+			x_from, x_to := acc.from + summand, acc.to + summand
+			x := (capture.groups[2][0] == '-') ? Interval{-x_to, -x_from} : Interval{x_from, x_to}
+
 			if has_condition {
-				// fmt.printfln("cond=%v | %d %c %d", has_condition, x)
 				if gt {
-					if x > cond_value do new_accs[x] = {}
-					if acc <= cond_value do new_accs[acc] = {}
+					if cond_value < x.to {
+						interval_insert(
+							&new_accs,
+							Interval{max(cond_value + 1, x.from), max(cond_value + 1, x.to)},
+						)
+					}
+					if acc.from <= cond_value {
+						interval_insert(
+							&new_accs,
+							Interval{min(acc.from, cond_value), min(acc.to, cond_value)},
+						)
+					}
 				} else {
-					if x < cond_value do new_accs[x] = {}
-					if acc >= cond_value do new_accs[acc] = {}
+					if cond_value > x.from {
+						interval_insert(
+							&new_accs,
+							Interval{min(cond_value - 1, x.from), min(cond_value - 1, x.to)},
+						)
+					}
+					if acc.to >= cond_value {
+						interval_insert(
+							&new_accs,
+							Interval{max(cond_value, acc.from), max(cond_value, acc.to)},
+						)
+					}
 				}
-			} else do new_accs[x] = {}
+			} else do interval_insert(&new_accs, x)
 		}
-		delete(accs)
-		accs = new_accs
+
+		clear(&accs)
+		accs, new_accs = new_accs, accs
 	}
 
-	return len(accs)
+	c := 0
+	for i in accs do c += interval_len(i)
+	return c
 }
