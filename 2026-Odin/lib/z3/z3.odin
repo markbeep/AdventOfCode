@@ -117,6 +117,8 @@ foreign lib {
 	mk_implies :: proc(ctx: Context, a, b: Ast) -> Ast ---
 	// cond ? t : e as an expression. t and e must have the same sort.
 	mk_ite :: proc(ctx: Context, cond, t, e: Ast) -> Ast ---
+	// Rewrite an expression into a simpler equivalent one (constant folding, flattening, etc).
+	simplify :: proc(ctx: Context, a: Ast) -> Ast ---
 
 	// ---- bitvectors (both args same bit width) ----
 
