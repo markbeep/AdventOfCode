@@ -216,30 +216,60 @@ shortest_higher_level :: proc(
 	) {
 		pq.push(q, DistanceNode{start, 0})
 		possible_exits := make([dynamic]DistanceNode)
+		smaller_level_size := total_size / room.size
 
-		for cur in pq.pop_safe(q) {
-			if cur.pos in vis do continue
-			vis[cur.pos] = {}
-			if cur.distance > 0 &&
-			   (cur.pos.x == 0 ||
-					   cur.pos.y == 0 ||
-					   cur.pos.x == total_size - 1 ||
-					   cur.pos.y == total_size - 1) {
-				append(&possible_exits, cur)
+		for entry in pq.pop_safe(q) {
+			if entry.pos in vis do continue
+			vis[entry.pos] = {}
+			if entry.distance > 0 &&
+			   (entry.pos.x == 0 ||
+					   entry.pos.y == 0 ||
+					   entry.pos.x == total_size - 1 ||
+					   entry.pos.y == total_size - 1) {
+				append(&possible_exits, entry)
 			}
 
-			name := room.recursive[cur.pos.y * room.size + cur.pos.x]
-			fmt.printfln("IN %c, %v, %v", name, cur.pos, level)
+			name := room_get_name(room, rooms, entry.pos.x, entry.pos.y, level)
+			fmt.printfln("IN %c, %v, %v", name, entry.pos, level)
 
-
-			// TODO: Huge coordinates mess. Fix
-			lower_size := total_size / room.size
-			adjusted_pos := [2]int{cur.pos.x % lower_size, cur.pos.y % lower_size}
-			x_off, y_off := cur.pos.x / lower_size, cur.pos.y / lower_size
-			for exit in solved[name][adjusted_pos] {
-				exit_pos := [2]int{exit.pos.x + x_off, exit.pos.y + y_off}
-				pq.push(q, DistanceNode{exit_pos, exit.distance})
+			lower_level_pos := [2]int {
+				entry.pos.x % smaller_level_size,
+				entry.pos.y % smaller_level_size,
 			}
+			off_x, off_y := entry.pos.x / smaller_level_size, entry.pos.y / smaller_level_size
+
+			for exit in solved[name][lower_level_pos] {
+				actual_exit_pos := [2]int {
+					exit.pos.x + smaller_level_size * off_x,
+					exit.pos.y + smaller_level_size * off_y,
+				}
+				if actual_exit_pos.y > 0 && actual_exit_pos.y < entry.pos.y {
+					whats_there := room_get_name(
+						room,
+						rooms,
+						actual_exit_pos.x,
+						actual_exit_pos.y - 1,
+						level,
+					)
+					fmt.printfln(
+						"=> OUT %c to %c, %v, %v",
+						name,
+						whats_there,
+						actual_exit_pos,
+						level,
+					)
+				}
+				pq.push(q, DistanceNode{actual_exit_pos, entry.distance + exit.distance})
+			}
+
+			// // TODO: Huge coordinates mess. Fix
+			// lower_size := total_size / room.size
+			// adjusted_pos := [2]int{entry.pos.x % lower_size, entry.pos.y % lower_size}
+			// x_off, y_off := entry.pos.x / lower_size, entry.pos.y / lower_size
+			// for exit in solved[name][adjusted_pos] {
+			// 	exit_pos := [2]int{exit.pos.x + x_off, exit.pos.y + y_off}
+			// 	pq.push(q, DistanceNode{exit_pos, exit.distance})
+			// }
 			// for d in Delta {
 			// 	n := cur.pos + d
 			// 	if n.x < 0 || n.y < 0 || n.x >= total_size || n.y >= total_size do continue
@@ -255,21 +285,32 @@ shortest_higher_level :: proc(
 	}
 
 	// Idea: start on every node and compute new SolvedRoom
-	lt, rt, lb, rb: [2]int =
-		{0, 0}, {room.size - 1, 0}, {0, room.size - 1}, {room.size - 1, room.size - 1}
+	// lt, rt, lb, rb: [2]int =
+	// 	{0, 0}, {room.size - 1, 0}, {0, room.size - 1}, {room.size - 1, room.size - 1}
 
-	dijkstra(room, rooms, solved, &q, &vis, lt, &exits, total_size, level)
-	dijkstra(room, rooms, solved, &q, &vis, rt, &exits, total_size, level)
-	dijkstra(room, rooms, solved, &q, &vis, lb, &exits, total_size, level)
-	dijkstra(room, rooms, solved, &q, &vis, rb, &exits, total_size, level)
+	// dijkstra(room, rooms, solved, &q, &vis, lt, &exits, total_size, level)
+	// dijkstra(room, rooms, solved, &q, &vis, rt, &exits, total_size, level)
+	// dijkstra(room, rooms, solved, &q, &vis, lb, &exits, total_size, level)
+	// dijkstra(room, rooms, solved, &q, &vis, rb, &exits, total_size, level)
 
+
+	smaller_level_size := total_size / room.size
 	for offset in 1 ..< room.size - 1 {
-		top, left, right, bot: [2]int =
-			{offset, 0}, {0, offset}, {room.size - 1, offset}, {offset, room.size - 1}
-		dijkstra(room, rooms, solved, &q, &vis, top, &exits, total_size, level)
-		dijkstra(room, rooms, solved, &q, &vis, left, &exits, total_size, level)
-		dijkstra(room, rooms, solved, &q, &vis, right, &exits, total_size, level)
-		dijkstra(room, rooms, solved, &q, &vis, bot, &exits, total_size, level)
+		name := room.recursive[offset * room.size]
+		// all starts on the left side
+		for entry in solved[name] {
+			if entry.x != 0 do continue
+			fmt.printfln("ENTRY for %c (off=%d): %v", name, offset, entry)
+			pos := [2]int{0, entry.y + offset * smaller_level_size}
+			dijkstra(room, rooms, solved, &q, &vis, pos, &exits, total_size, level)
+		}
+
+
+		// top, left, right, bot: [2]int =
+		// 	{offset, 0}, {0, offset}, {room.size - 1, offset}, {offset, room.size - 1}
+		// dijkstra(room, rooms, solved, &q, &vis, left, &exits, total_size, level)
+		// dijkstra(room, rooms, solved, &q, &vis, right, &exits, total_size, level)
+		// dijkstra(room, rooms, solved, &q, &vis, bot, &exits, total_size, level)
 	}
 
 	return exits
@@ -297,5 +338,5 @@ solved12p1 :: proc(input: string) {
 	}
 
 	sol := shortest_higher_level(rooms['T'], rooms, solved, size * rooms['T'].size, REC + 1)
-	fmt.println(sol)
+	fmt.println("SOL", sol)
 }
