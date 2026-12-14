@@ -1,6 +1,7 @@
 package main
 
 import pq "core:container/priority_queue"
+import "core:container/queue"
 import "core:fmt"
 import "core:os"
 import "core:strings"
@@ -23,22 +24,6 @@ Room :: struct {
 	recursive: []byte,
 	mundane:   []bool, // T='.' | F='#'
 	size:      int,
-}
-
-// Returns true if the coordinate at the given coordinate and recursion level is walkable (=='.')
-@(require_results)
-room_get_path :: proc(room: Room, room_map: map[byte]Room, x, y: int, level: int = 0) -> bool {
-	if level == 0 do return room.mundane[y * room.size + x]
-	current_size := room.size
-	for i in 0 ..< (level - 1) do current_size *= room.size
-	next_room := room.recursive[(y / current_size) * room.size + (x / current_size)]
-	return room_get_path(
-		room_map[next_room],
-		room_map,
-		x % current_size,
-		y % current_size,
-		level - 1,
-	)
 }
 
 parse_rooms :: proc(input: string) -> map[byte]Room {
@@ -84,91 +69,69 @@ DistanceNode :: struct {
 	pos:      [2]int,
 	distance: int,
 }
-Dir :: enum {
-	L,
-	R,
-	T,
-	B,
-}
-Delta := [Dir][2]int {
-	.L = {-1, 0},
-	.R = {1, 0},
-	.T = {0, -1},
-	.B = {0, 1},
-}
+Delta := [?][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}}
 SolvedRoom :: distinct map[[2]int][]DistanceNode
 
-destroy_solved_room :: proc(solved_room: SolvedRoom) {
-	for start, exits in solved_room {
-		delete(exits)
-	}
-	delete(solved_room)
-}
-
-shortest_paths :: proc(room: Room, room_map: map[byte]Room, total_size, level: int) -> SolvedRoom {
+// Initialize the edge-lengths for each room using BFS
+init_solved_rooms :: proc(room: Room, room_map: map[byte]Room) -> SolvedRoom {
 	exits := make(SolvedRoom)
 	padding := room.size / 2
 
-	q: pq.Priority_Queue(DistanceNode)
-	pq.init(
-		&q,
-		less = proc(a, b: DistanceNode) -> bool {return a.distance < b.distance},
-		swap = pq.default_swap_proc(DistanceNode),
-	)
-	defer pq.destroy(&q)
+	q: queue.Queue(DistanceNode)
+	queue.init(&q)
+	defer queue.destroy(&q)
 	vis := make(map[[2]int]struct{})
 	defer delete(vis)
 
-	// Dijkstra to get distance from start_pos to all reachable exits
-	dijkstra :: proc(
+	bfs :: proc(
 		room: Room,
 		room_map: map[byte]Room,
-		q: ^pq.Priority_Queue(DistanceNode),
+		q: ^queue.Queue(DistanceNode),
 		vis: ^map[[2]int]struct{},
 		start: [2]int,
 		exits: ^SolvedRoom,
-		total_size: int,
-		level: int,
 	) {
-		pq.push(q, DistanceNode{start, 0})
+		queue.push(q, DistanceNode{start, 0})
 		possible_exits := make([dynamic]DistanceNode)
 
-		for cur in pq.pop_safe(q) {
+		for cur in queue.pop_front_safe(q) {
 			if cur.pos in vis do continue
 			vis[cur.pos] = {}
 			if cur.distance > 0 &&
 			   (cur.pos.x == 0 ||
 					   cur.pos.y == 0 ||
-					   cur.pos.x == total_size - 1 ||
-					   cur.pos.y == total_size - 1) {
+					   cur.pos.x == room.size - 1 ||
+					   cur.pos.y == room.size - 1) {
 				append(&possible_exits, cur)
 			}
 			for d in Delta {
 				n := cur.pos + d
-				if n.x < 0 || n.y < 0 || n.x >= total_size || n.y >= total_size do continue
-				if room_get_path(room, room_map, n.x, n.y, level) do pq.push(q, {n, cur.distance + 1})
+				if n.x < 0 || n.y < 0 || n.x >= room.size || n.y >= room.size do continue
+				if room.mundane[n.y * room.size + n.x] do queue.push(q, {n, cur.distance + 1})
 			}
 		}
 
 		if len(possible_exits) == 0 do delete(possible_exits)
 		else do exits[start] = possible_exits[:]
 
-		pq.clear(q)
+		queue.clear(q)
 		clear(vis)
 	}
 
-	for offset := padding; offset < total_size; offset += 2 * padding + 1 {
-		dijkstra(room, room_map, &q, &vis, {0, offset}, &exits, total_size, level)
-		dijkstra(room, room_map, &q, &vis, {total_size - 1, offset}, &exits, total_size, level)
+	// Iterate through all possible entries to a room
+	for offset := padding; offset < room.size; offset += 2 * padding + 1 {
+		bfs(room, room_map, &q, &vis, {0, offset}, &exits)
+		bfs(room, room_map, &q, &vis, {room.size - 1, offset}, &exits)
 
-		dijkstra(room, room_map, &q, &vis, {offset, 0}, &exits, total_size, level)
-		dijkstra(room, room_map, &q, &vis, {offset, total_size - 1}, &exits, total_size, level)
+		bfs(room, room_map, &q, &vis, {offset, 0}, &exits)
+		bfs(room, room_map, &q, &vis, {offset, room.size - 1}, &exits)
 	}
 
 	return exits
 }
 
-shortest_higher_level :: proc(
+// Computes all entries and exits possible from a one lower level SolvedRoom
+recurse_solved_rooms :: proc(
 	room: Room,
 	rooms: map[byte]Room,
 	solved: map[byte]SolvedRoom,
@@ -250,6 +213,7 @@ shortest_higher_level :: proc(
 		clear(vis)
 	}
 
+	// Iterate through all entries of each recursive room
 	sub := total_size / room.size
 	for offset in 0 ..< room.size {
 		// top entry
@@ -293,22 +257,18 @@ solved12p1 :: proc(input: string) {
 	defer delete(rooms)
 	defer for _, v in rooms {delete(v.mundane); delete(v.recursive)}
 
-
-	size := rooms['T'].size
-	REC := 0
-	for i in 0 ..< REC do size *= rooms['T'].size
-
 	solved := make(map[byte]SolvedRoom)
 	defer delete(solved)
 	for k, v in rooms {
-		solved[k] = shortest_paths(v, rooms, size, REC)
+		solved[k] = init_solved_rooms(v, rooms)
 	}
 
+	size := rooms['T'].size
 	new_solved := make(map[byte]SolvedRoom)
 	for i in 0 ..< 9 {
 		size *= rooms['T'].size
 		for k, room in rooms {
-			new_solved[k] = shortest_higher_level(room, rooms, solved, size, i + 1)
+			new_solved[k] = recurse_solved_rooms(room, rooms, solved, size, i + 1)
 		}
 		clear(&solved)
 		solved, new_solved = new_solved, solved
@@ -316,9 +276,7 @@ solved12p1 :: proc(input: string) {
 
 	min_distance := max(int)
 	for _, paths in solved['T'] {
-		for d in paths {
-			min_distance = min(min_distance, d.distance)
-		}
+		for d in paths do min_distance = min(min_distance, d.distance)
 	}
 	fmt.printfln("p1: %d", min_distance)
 }
